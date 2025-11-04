@@ -1,0 +1,23 @@
+---
+- name: Ensure docker-compose plugin is installed
+  apt:
+    name: docker-compose-plugin
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Verify Docker Compose (plugin) via `docker compose version`
+  command:
+    argv:
+      - docker
+      - compose
+      - version
+  register: compose_version
+  changed_when: false
+  become: yes
+
+- name: Show Docker Compose version
+  debug:
+    msg: "{{ compose_version.stdout }}"
+
+

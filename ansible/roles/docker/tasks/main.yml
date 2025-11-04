@@ -1,0 +1,101 @@
+---
+
+- name: Find APT source list files (including main sources.list)
+  find:
+    paths:
+      - /etc/apt/sources.list.d
+    patterns: "*.list"
+    file_type: file
+  register: apt_list_files
+  become: yes
+
+- name: Ensure Docker entries are absent from /etc/apt/sources.list
+  lineinfile:
+    path: /etc/apt/sources.list
+    regexp: '^deb .*download\.docker\.com/linux/ubuntu'
+    state: absent
+    backup: yes
+  become: yes
+
+- name: Ensure Docker entries are absent from sources.list.d/*.list
+  lineinfile:
+    path: "{{ item.path }}"
+    regexp: '^deb .*download\.docker\.com/linux/ubuntu'
+    state: absent
+    backup: yes
+  loop: "{{ apt_list_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  become: yes
+
+- name: Install prerequisite packages
+  apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - lsb-release
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Remove legacy Docker APT list files to avoid conflicts
+  file:
+    path: "/etc/apt/sources.list.d/{{ item }}"
+    state: absent
+  loop:
+    - docker.list
+    - docker-ce.list
+  become: yes
+
+- name: Download Docker’s official GPG key (ASCII armored)
+  get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /usr/share/keyrings/docker-archive-keyring.asc
+    mode: '0644'
+  become: yes
+
+- name: Convert Docker GPG key to dearmored keyring (system path)
+  command: gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg /usr/share/keyrings/docker-archive-keyring.asc
+  args:
+    creates: /usr/share/keyrings/docker-archive-keyring.gpg
+  become: yes
+
+- name: Add Docker APT repository
+  apt_repository:
+    repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    state: present
+    filename: docker
+  become: yes
+
+- name: Install Docker Engine and related packages
+  apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: yes
+  become: yes
+
+- name: Ensure Docker service is enabled and started
+  systemd:
+    name: docker
+    enabled: yes
+    state: started
+  become: yes
+
+- name: Verify Docker installation
+  command: docker --version
+  register: docker_version
+  changed_when: false
+  become: yes
+
+- name: Show Docker version
+  debug:
+    msg: "{{ docker_version.stdout }}"
+
+

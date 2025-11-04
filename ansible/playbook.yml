@@ -1,0 +1,11 @@
+---
+- name: Install system dependencies (Docker, Docker Compose, Nginx) on local system
+  hosts: localhost
+  connection: local
+  gather_facts: yes
+  roles:
+    - docker
+    - docker_compose
+    - nginx
+
+
